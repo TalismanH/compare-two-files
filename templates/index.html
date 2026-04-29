@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>文件比较工具</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <div class="upload-page">
+        <div class="page-header">
+            <h1>比较 Word 文档或 PDF 文件</h1>
+            <p class="subtitle">上传两个文件，查找并以并排对比格式显示差异，支持文本与表格内容</p>
+        </div>
+
+        {% if error %}
+        <div class="error-banner">
+            <span class="error-icon">⚠</span>
+            <span>{{ error }}</span>
+        </div>
+        {% endif %}
+
+        <form id="compareForm" action="/compare" method="POST" enctype="multipart/form-data">
+            <div class="step-section">
+                <div class="step-header">
+                    <span class="step-badge">1</span>
+                    <span class="step-title">选择要比较的文件</span>
+                </div>
+
+                <div class="drop-zones">
+                    <div class="drop-zone" id="oldDropZone">
+                        <div class="drop-zone-inner">
+                            <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
+                                <polyline points="7 10 12 5 17 10"/>
+                                <line x1="12" y1="5" x2="12" y2="16"/>
+                            </svg>
+                            <p class="drop-title">将旧版文件拖放到此处</p>
+                            <p class="drop-or">或</p>
+                            <label class="browse-btn">
+                                <input type="file" name="old_file" accept=".docx,.pdf" hidden>
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
+                                    <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/>
+                                </svg>
+                                浏览文件 (Word, PDF)
+                            </label>
+                        </div>
+                        <div class="file-selected" style="display:none">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="32" height="32">
+                                <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
+                                <polyline points="14 2 14 8 20 8"/>
+                            </svg>
+                            <span class="file-name"></span>
+                            <button type="button" class="remove-btn" title="移除文件">&times;</button>
+                        </div>
+                    </div>
+
+                    <div class="drop-zone" id="newDropZone">
+                        <div class="drop-zone-inner">
+                            <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
+                                <polyline points="7 10 12 5 17 10"/>
+                                <line x1="12" y1="5" x2="12" y2="16"/>
+                            </svg>
+                            <p class="drop-title">将新版文件拖放到此处</p>
+                            <p class="drop-or">或</p>
+                            <label class="browse-btn">
+                                <input type="file" name="new_file" accept=".docx,.pdf" hidden>
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
+                                    <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/>
+                                </svg>
+                                浏览文件 (Word, PDF)
+                            </label>
+                        </div>
+                        <div class="file-selected" style="display:none">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="32" height="32">
+                                <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
+                                <polyline points="14 2 14 8 20 8"/>
+                            </svg>
+                            <span class="file-name"></span>
+                            <button type="button" class="remove-btn" title="移除文件">&times;</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="step-section">
+                <div class="step-header">
+                    <span class="step-badge">2</span>
+                    <span class="step-title">选择输出格式</span>
+                </div>
+
+                <div class="format-options">
+                    <label class="format-card active">
+                        <input type="radio" name="format" value="side_by_side" checked hidden>
+                        <div class="format-preview">
+                            <div class="fmt-icon-sbs">
+                                <div class="fmt-bar red"></div>
+                                <div class="fmt-bar blue"></div>
+                            </div>
+                        </div>
+                        <span class="format-name">并排对比</span>
+                        <span class="format-types">Word &nbsp; PDF &nbsp; TXT</span>
+                    </label>
+                    <label class="format-card">
+                        <input type="radio" name="format" value="redline" hidden>
+                        <div class="format-preview">
+                            <div class="fmt-icon-rl">
+                                <div class="fmt-line"></div>
+                                <div class="fmt-line red"></div>
+                                <div class="fmt-line"></div>
+                            </div>
+                        </div>
+                        <span class="format-name">红线标注</span>
+                        <span class="format-types">Word &nbsp; PDF &nbsp; TXT</span>
+                    </label>
+                </div>
+            </div>
+
+            <button type="submit" class="compare-btn" id="compareBtn" disabled>
+                开始比较
+            </button>
+        </form>
+    </div>
+
+    <div class="loading-overlay" id="loadingOverlay">
+        <div class="loading-box">
+            <div class="spinner"></div>
+            <p>正在解析并比较文件，请稍候...</p>
+        </div>
+    </div>
+
+    <script>
+    (function() {
+        const zones = [
+            { el: document.getElementById('oldDropZone'), inputName: 'old_file' },
+            { el: document.getElementById('newDropZone'), inputName: 'new_file' }
+        ];
+        const compareBtn = document.getElementById('compareBtn');
+        const form = document.getElementById('compareForm');
+        const selectedFiles = { old_file: false, new_file: false };
+
+        function updateCompareBtn() {
+            compareBtn.disabled = !(selectedFiles.old_file && selectedFiles.new_file);
+        }
+
+        function showFile(zone, file, inputName) {
+            const inner = zone.querySelector('.drop-zone-inner');
+            const selected = zone.querySelector('.file-selected');
+            const nameEl = zone.querySelector('.file-name');
+
+            inner.style.display = 'none';
+            selected.style.display = 'flex';
+            nameEl.textContent = file.name;
+            zone.classList.add('has-file');
+            selectedFiles[inputName] = true;
+            updateCompareBtn();
+        }
+
+        function clearFile(zone, inputName) {
+            const inner = zone.querySelector('.drop-zone-inner');
+            const selected = zone.querySelector('.file-selected');
+            const input = zone.querySelector('input[type="file"]');
+
+            inner.style.display = 'flex';
+            selected.style.display = 'none';
+            zone.classList.remove('has-file');
+            input.value = '';
+            selectedFiles[inputName] = false;
+            updateCompareBtn();
+        }
+
+        function isValidFile(file) {
+            const ext = file.name.split('.').pop().toLowerCase();
+            return ['docx', 'pdf'].includes(ext);
+        }
+
+        zones.forEach(({ el, inputName }) => {
+            const input = el.querySelector('input[type="file"]');
+            const removeBtn = el.querySelector('.remove-btn');
+
+            ['dragenter', 'dragover'].forEach(evt => {
+                el.addEventListener(evt, e => {
+                    e.preventDefault();
+                    el.classList.add('drag-over');
+                });
+            });
+            ['dragleave', 'drop'].forEach(evt => {
+                el.addEventListener(evt, e => {
+                    e.preventDefault();
+                    el.classList.remove('drag-over');
+                });
+            });
+
+            el.addEventListener('drop', e => {
+                const file = e.dataTransfer.files[0];
+                if (file && isValidFile(file)) {
+                    const dt = new DataTransfer();
+                    dt.items.add(file);
+                    input.files = dt.files;
+                    showFile(el, file, inputName);
+                }
+            });
+
+            input.addEventListener('change', () => {
+                if (input.files.length > 0) {
+                    showFile(el, input.files[0], inputName);
+                }
+            });
+
+            removeBtn.addEventListener('click', e => {
+                e.stopPropagation();
+                clearFile(el, inputName);
+            });
+        });
+
+        document.querySelectorAll('.format-card').forEach(card => {
+            card.addEventListener('click', () => {
+                document.querySelectorAll('.format-card').forEach(c => c.classList.remove('active'));
+                card.classList.add('active');
+            });
+        });
+
+        form.addEventListener('submit', () => {
+            document.getElementById('loadingOverlay').classList.add('active');
+        });
+    })();
+    </script>
+</body>
+</html>

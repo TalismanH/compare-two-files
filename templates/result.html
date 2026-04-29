@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>比较结果 - {{ old_filename }} vs {{ new_filename }}</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body class="result-body">
+    <div class="toolbar">
+        <div class="toolbar-group">
+            <a href="/" class="tb-btn" title="返回">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18">
+                    <polyline points="15 18 9 12 15 6"/>
+                </svg>
+                返回
+            </a>
+            <span class="tb-sep"></span>
+            <button class="tb-btn" onclick="window.print()" title="打印">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18">
+                    <polyline points="6 9 6 2 18 2 18 9"/>
+                    <path d="M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2"/>
+                    <rect x="6" y="14" width="12" height="8"/>
+                </svg>
+                打印
+            </button>
+            <button class="tb-btn" id="downloadWordBtn" title="下载 Word">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="7 10 12 15 17 10"/>
+                    <line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+                下载 Word
+            </button>
+            <button class="tb-btn" id="downloadPdfBtn" title="下载 PDF">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="7 10 12 15 17 10"/>
+                    <line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+                下载 PDF
+            </button>
+        </div>
+
+        <div class="toolbar-group center">
+            <div class="tb-mode active">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
+                    <rect x="1" y="3" width="9" height="18" rx="1"/>
+                    <rect x="14" y="3" width="9" height="18" rx="1"/>
+                </svg>
+                并排对比
+            </div>
+        </div>
+
+        <div class="toolbar-group right">
+            <button class="tb-btn" id="prevBtn" title="上一处变更 (Ctrl+↑)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18">
+                    <polyline points="18 15 12 9 6 15"/>
+                </svg>
+            </button>
+            <span class="change-counter" id="changeCounter">0 / {{ total_changes }}</span>
+            <button class="tb-btn" id="nextBtn" title="下一处变更 (Ctrl+↓)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18">
+                    <polyline points="6 9 12 15 18 9"/>
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <div class="result-main">
+        <div class="diff-wrapper">
+            <!-- Sticky file name headers -->
+            <div class="diff-file-headers">
+                <div class="diff-file-header file-old">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14">
+                        <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
+                        <polyline points="14 2 14 8 20 8"/>
+                    </svg>
+                    <span class="file-label">{{ old_filename }}</span>
+                    <span class="file-tag tag-old">旧版</span>
+                </div>
+                <div class="diff-file-header file-new">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14">
+                        <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
+                        <polyline points="14 2 14 8 20 8"/>
+                    </svg>
+                    <span class="file-label">{{ new_filename }}</span>
+                    <span class="file-tag tag-new">新版</span>
+                </div>
+            </div>
+
+            <!-- Single scrollable table for perfect alignment -->
+            <div class="diff-scroll" id="diffScroll">
+                <table class="diff-table" id="diffTable">
+                    <colgroup>
+                        <col class="col-content">
+                        <col class="col-gutter">
+                        <col class="col-content">
+                    </colgroup>
+                    <tbody id="diffBody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="changes-sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <h3>变更列表</h3>
+                <span class="sidebar-count">共 {{ total_changes }} 处变更</span>
+            </div>
+            <div class="sidebar-filters">
+                <button class="filter-btn active" data-filter="all">全部</button>
+                <button class="filter-btn" data-filter="REPLACED">替换</button>
+                <button class="filter-btn" data-filter="DELETED">删除</button>
+                <button class="filter-btn" data-filter="INSERTED">新增</button>
+            </div>
+            <div class="changes-list" id="changesList"></div>
+            <div class="sidebar-footer">
+                <span id="footerNav">变更 0 / {{ total_changes }}</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    (function() {
+        const data = {{ comparison | tojson }};
+        const aligned = data.aligned;
+        const changes = data.changes;
+        const totalChanges = data.total;
+
+        const diffBody = document.getElementById('diffBody');
+        const diffScroll = document.getElementById('diffScroll');
+        const changesList = document.getElementById('changesList');
+        const changeCounter = document.getElementById('changeCounter');
+        const footerNav = document.getElementById('footerNav');
+        let currentChange = 0;
+        let activeFilter = 'all';
+        const downloadWordBtn = document.getElementById('downloadWordBtn');
+        const downloadPdfBtn = document.getElementById('downloadPdfBtn');
+
+        function classForType(type, side) {
+            switch(type) {
+                case 'del': return 'cell-del';
+                case 'ins': return 'cell-ins';
+                case 'chg': return side === 'l' ? 'cell-chg-old' : 'cell-chg-new';
+                case 'emp': return 'cell-emp';
+                default: return '';
+            }
+        }
+
+        function renderCellsHTML(cells) {
+            if (!cells || cells.length === 0) return '\u00a0';
+            return '<div class="tbl-row-cells">' +
+                cells.map(function(c) {
+                    return '<div class="tbl-cell">' + (c || '\u00a0') + '</div>';
+                }).join('') + '</div>';
+        }
+
+        var measureCanvas = document.createElement('canvas');
+        var measureCtx = measureCanvas.getContext('2d');
+        var MIN_COL_WIDTH = 56;
+        var MAX_COL_RATIO = 0.7;
+
+        function measureCellWidth(cell) {
+            if (!cell) return MIN_COL_WIDTH;
+            var style = window.getComputedStyle(cell);
+            var text = (cell.textContent || '').replace(/\s+/g, ' ').trim() || ' ';
+            measureCtx.font = style.font;
+            var textWidth = measureCtx.measureText(text).width;
+            var horizontalBox = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) +
+                parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
+            return Math.ceil(textWidth + horizontalBox + 2);
+        }
+
+        function clampWidths(baseWidths, availableWidth) {
+            var n = baseWidths.length;
+            if (n === 0) return [];
+            if (n === 1) return [Math.max(MIN_COL_WIDTH, Math.floor(availableWidth))];
+
+            var maxWidth = Math.floor(availableWidth * MAX_COL_RATIO);
+            var widths = baseWidths.map(function(w) {
+                return Math.max(MIN_COL_WIDTH, Math.min(Math.ceil(w), maxWidth));
+            });
+
+            var sum = widths.reduce(function(a, b) { return a + b; }, 0);
+            if (sum > availableWidth) {
+                var scale = availableWidth / sum;
+                widths = widths.map(function(w) {
+                    return Math.max(MIN_COL_WIDTH, Math.floor(w * scale));
+                });
+                sum = widths.reduce(function(a, b) { return a + b; }, 0);
+                while (sum > availableWidth) {
+                    var reduceIdx = widths.indexOf(Math.max.apply(null, widths));
+                    if (widths[reduceIdx] <= MIN_COL_WIDTH) break;
+                    widths[reduceIdx] -= 1;
+                    sum -= 1;
+                }
+            } else {
+                var primary = n - 1;
+                var room = availableWidth - sum;
+                var primaryCap = Math.floor(availableWidth * 0.82);
+                var grow = Math.max(0, Math.min(room, primaryCap - widths[primary]));
+                widths[primary] += grow;
+            }
+
+            return widths;
+        }
+
+        function renderDiff() {
+            const frag = document.createDocumentFragment();
+
+            aligned.forEach(function(row, idx) {
+                const tr = document.createElement('tr');
+                tr.className = 'diff-tr';
+                if (row.cid > 0) tr.dataset.cid = row.cid;
+
+                var leftIsTable = row.ltp === 'table_row' && row.lc;
+                var rightIsTable = row.rtp === 'table_row' && row.rc;
+
+                var cellL = document.createElement('td');
+                cellL.className = 'diff-cell diff-left ' + classForType(row.lt, 'l');
+                if (leftIsTable) {
+                    cellL.classList.add('has-table');
+                    cellL.innerHTML = renderCellsHTML(row.lc);
+                } else {
+                    cellL.innerHTML = row.left || '\u00a0';
+                }
+                tr.appendChild(cellL);
+
+                var gut = document.createElement('td');
+                gut.className = 'diff-mid';
+                tr.appendChild(gut);
+
+                var cellR = document.createElement('td');
+                cellR.className = 'diff-cell diff-right ' + classForType(row.rt, 'r');
+                if (rightIsTable) {
+                    cellR.classList.add('has-table');
+                    cellR.innerHTML = renderCellsHTML(row.rc);
+                } else {
+                    cellR.innerHTML = row.right || '\u00a0';
+                }
+                tr.appendChild(cellR);
+
+                frag.appendChild(tr);
+            });
+
+            diffBody.appendChild(frag);
+        }
+
+        function renderChanges(filter) {
+            changesList.innerHTML = '';
+            const frag = document.createDocumentFragment();
+
+            changes.forEach(ch => {
+                if (filter !== 'all' && ch.type !== filter) return;
+
+                const item = document.createElement('div');
+                item.className = 'change-item';
+                item.dataset.id = ch.id;
+
+                const badge = document.createElement('span');
+                badge.className = 'change-badge badge-' + ch.type.toLowerCase();
+                const typeLabel = ch.type === 'REPLACED' ? '替换' : ch.type === 'DELETED' ? '删除' : '新增';
+                badge.textContent = typeLabel;
+
+                const info = document.createElement('div');
+                info.className = 'change-info';
+
+                const title = document.createElement('div');
+                title.className = 'change-title';
+                title.textContent = ch.id + '. ' + typeLabel;
+
+                const counts = document.createElement('span');
+                counts.className = 'change-counts';
+                if (ch.oc > 0) counts.innerHTML += '<span class="cnt-del">-' + ch.oc + '</span> ';
+                if (ch.nc > 0) counts.innerHTML += '<span class="cnt-ins">+' + ch.nc + '</span>';
+                title.appendChild(counts);
+
+                const preview = document.createElement('div');
+                preview.className = 'change-preview';
+                preview.textContent = ch.preview;
+
+                info.appendChild(title);
+                info.appendChild(preview);
+                item.appendChild(badge);
+                item.appendChild(info);
+
+                item.addEventListener('click', function() { navigateToChange(ch.id); });
+                frag.appendChild(item);
+            });
+
+            changesList.appendChild(frag);
+        }
+
+        function navigateToChange(id) {
+            currentChange = id;
+            updateCounter();
+            highlightChange(id);
+            scrollToChange(id);
+        }
+
+        function highlightChange(id) {
+            document.querySelectorAll('.change-item').forEach(function(el) {
+                el.classList.toggle('active', parseInt(el.dataset.id) === id);
+            });
+            document.querySelectorAll('.diff-tr').forEach(function(el) {
+                el.classList.remove('tr-focus');
+            });
+            document.querySelectorAll('.diff-tr[data-cid="' + id + '"]').forEach(function(el) {
+                el.classList.add('tr-focus');
+            });
+        }
+
+        function scrollToChange(id) {
+            var target = diffBody.querySelector('.diff-tr[data-cid="' + id + '"]');
+            var listTarget = changesList.querySelector('.change-item[data-id="' + id + '"]');
+
+            if (target) {
+                target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+            if (listTarget) {
+                listTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+        }
+
+        function updateCounter() {
+            changeCounter.textContent = currentChange + ' / ' + totalChanges;
+            footerNav.textContent = '\u53D8\u66F4 ' + currentChange + ' / ' + totalChanges;
+        }
+
+        function getVisibleChanges() {
+            if (activeFilter === 'all') return changes;
+            return changes.filter(function(c) { return c.type === activeFilter; });
+        }
+
+        document.getElementById('prevBtn').addEventListener('click', function() {
+            var visible = getVisibleChanges();
+            if (visible.length === 0) return;
+            var idx = visible.findIndex(function(c) { return c.id >= currentChange; });
+            var prevIdx = (idx <= 0) ? visible.length - 1 : idx - 1;
+            navigateToChange(visible[prevIdx].id);
+        });
+
+        document.getElementById('nextBtn').addEventListener('click', function() {
+            var visible = getVisibleChanges();
+            if (visible.length === 0) return;
+            var idx = visible.findIndex(function(c) { return c.id > currentChange; });
+            var nextIdx = (idx < 0) ? 0 : idx;
+            navigateToChange(visible[nextIdx].id);
+        });
+
+        document.querySelectorAll('.filter-btn').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                document.querySelectorAll('.filter-btn').forEach(function(b) { b.classList.remove('active'); });
+                btn.classList.add('active');
+                activeFilter = btn.dataset.filter;
+                renderChanges(activeFilter);
+            });
+        });
+
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'ArrowUp' && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                document.getElementById('prevBtn').click();
+            } else if (e.key === 'ArrowDown' && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                document.getElementById('nextBtn').click();
+            }
+        });
+
+        function alignTableColumns() {
+            function processSide(sideSelector) {
+                var tableCells = Array.prototype.slice.call(
+                    diffBody.querySelectorAll('td.diff-cell' + sideSelector + '.has-table')
+                );
+                var buckets = new Map();
+
+                tableCells.forEach(function(td) {
+                    var row = td.querySelector('.tbl-row-cells');
+                    if (!row) return;
+                    var cells = Array.prototype.slice.call(row.querySelectorAll('.tbl-cell'));
+                    var count = cells.length;
+                    if (!count) return;
+                    if (!buckets.has(count)) buckets.set(count, []);
+                    buckets.get(count).push({
+                        td: td,
+                        row: row,
+                        cells: cells,
+                    });
+                });
+
+                buckets.forEach(function(rows, colCount) {
+                    var availableWidth = rows.reduce(function(maxW, item) {
+                        return Math.max(maxW, Math.floor(item.td.clientWidth));
+                    }, 0);
+                    if (availableWidth <= 0) return;
+
+                    var baseWidths = new Array(colCount).fill(MIN_COL_WIDTH);
+                    rows.forEach(function(item) {
+                        item.cells.forEach(function(cell, idx) {
+                            baseWidths[idx] = Math.max(baseWidths[idx], measureCellWidth(cell));
+                        });
+                    });
+
+                    var widths = clampWidths(baseWidths, availableWidth);
+                    var template = widths.map(function(w, idx) {
+                        if (idx === colCount - 1) return 'minmax(' + w + 'px, 1fr)';
+                        return w + 'px';
+                    }).join(' ');
+
+                    rows.forEach(function(item) {
+                        item.row.style.gridTemplateColumns = template;
+                    });
+                });
+            }
+
+            processSide('.diff-left');
+            processSide('.diff-right');
+        }
+
+        var alignTimer = null;
+        function scheduleAlignTableColumns() {
+            if (alignTimer) window.cancelAnimationFrame(alignTimer);
+            alignTimer = window.requestAnimationFrame(function() {
+                alignTableColumns();
+            });
+        }
+
+        function readFilenameFromDisposition(disposition, fallbackName) {
+            if (!disposition) return fallbackName;
+            var utf8Match = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+            if (utf8Match && utf8Match[1]) {
+                return decodeURIComponent(utf8Match[1]);
+            }
+            var basicMatch = disposition.match(/filename=\"?([^\";]+)\"?/i);
+            return basicMatch && basicMatch[1] ? basicMatch[1] : fallbackName;
+        }
+
+        async function downloadComparison(format) {
+            var fallbackName = format === 'word' ? 'compare_result.docx' : 'compare_result.pdf';
+            var triggerBtn = format === 'word' ? downloadWordBtn : downloadPdfBtn;
+
+            try {
+                triggerBtn.disabled = true;
+                var response = await fetch('/download', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        format: format,
+                        old_filename: {{ old_filename | tojson }},
+                        new_filename: {{ new_filename | tojson }},
+                        comparison: data
+                    })
+                });
+
+                if (!response.ok) {
+                    var errMsg = '导出失败';
+                    try {
+                        var errJson = await response.json();
+                        if (errJson && errJson.error) errMsg = errJson.error;
+                    } catch (e) {}
+                    throw new Error(errMsg);
+                }
+
+                var contentType = response.headers.get('Content-Type') || '';
+                if (format === 'pdf' && contentType.indexOf('application/pdf') < 0) {
+                    throw new Error('下载失败：服务器未返回有效 PDF 文件');
+                }
+                if (format === 'word' && contentType.indexOf('application/vnd.openxmlformats-officedocument.wordprocessingml.document') < 0) {
+                    throw new Error('下载失败：服务器未返回有效 Word 文件');
+                }
+
+                var blob = await response.blob();
+                if (blob.size < 256) {
+                    throw new Error('下载失败：导出文件为空，请重试');
+                }
+                var disposition = response.headers.get('Content-Disposition');
+                var filename = readFilenameFromDisposition(disposition, fallbackName);
+                var url = URL.createObjectURL(blob);
+                var anchor = document.createElement('a');
+                anchor.href = url;
+                anchor.download = filename;
+                document.body.appendChild(anchor);
+                anchor.click();
+                anchor.remove();
+                URL.revokeObjectURL(url);
+            } catch (err) {
+                window.alert(err.message || '下载失败，请重试');
+            } finally {
+                triggerBtn.disabled = false;
+            }
+        }
+
+        downloadWordBtn.addEventListener('click', function() {
+            downloadComparison('word');
+        });
+        downloadPdfBtn.addEventListener('click', function() {
+            downloadComparison('pdf');
+        });
+
+        renderDiff();
+        scheduleAlignTableColumns();
+        renderChanges('all');
+        window.addEventListener('resize', scheduleAlignTableColumns);
+
+        if (totalChanges > 0) {
+            navigateToChange(1);
+        }
+    })();
+    </script>
+</body>
+</html>
